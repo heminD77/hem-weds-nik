@@ -2142,18 +2142,30 @@ function lookupPhone(){
   btn.disabled = true;
   btn.textContent = "Looking…";
 
-  fetch(RSVP_ENDPOINT + "?action=lookup&phone=" + encodeURIComponent(phone), {
-    method: "GET",
-    mode: "cors"
-  })
-  .then(function(r){ return r.json(); })
-  .then(function(data){
+  // Use JSONP to avoid CORS block on Google Apps Script
+  var cbName = "_lookupCb_" + Date.now();
+  var timeout = setTimeout(function(){
+    cleanup();
+    btn.disabled = false;
+    btn.textContent = "Find Invite";
+    errEl.textContent = "Something went wrong. Please try again or contact us directly.";
+    errEl.classList.add("show");
+  }, 15000);
+
+  function cleanup(){
+    clearTimeout(timeout);
+    delete window[cbName];
+    var el = document.getElementById(cbName);
+    if(el) el.parentNode.removeChild(el);
+  }
+
+  window[cbName] = function(data){
+    cleanup();
     btn.disabled = false;
     btn.textContent = "Find Invite";
     if(data && data.found){
       _rsvpGuestData = data;
       if(data.submittedAt) {
-        // Already submitted — show read-only summary
         _showRsvpAlreadyModal(data);
       } else {
         _showRSVPStep2(data);
@@ -2161,13 +2173,19 @@ function lookupPhone(){
     } else {
       errEl.classList.add("show");
     }
-  })
-  .catch(function(){
+  };
+
+  var script = document.createElement("script");
+  script.id = cbName;
+  script.src = RSVP_ENDPOINT + "?action=lookup&phone=" + encodeURIComponent(phone) + "&callback=" + cbName;
+  script.onerror = function(){
+    cleanup();
     btn.disabled = false;
     btn.textContent = "Find Invite";
     errEl.textContent = "Something went wrong. Please try again or contact us directly.";
     errEl.classList.add("show");
-  });
+  };
+  document.head.appendChild(script);
 }
 
 function _showRSVPStep2(data){
